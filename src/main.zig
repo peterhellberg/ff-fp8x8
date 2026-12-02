@@ -46,21 +46,20 @@ pub export fn render() void {
 const App = struct {
     const defaults = struct {
         const gallery: Gallery = .Nature;
-        const number: i32 = 16;
         const palette: Palette = .ObraDinnIBM8503;
+        const number: i32 = 16;
         const sprite = Gallery.sprite(gallery, number);
     };
 
     gallery: Gallery = defaults.gallery,
     palette: Palette = defaults.palette,
     number: i32 = defaults.number,
-
-    color: ff.Color = .white,
-
     sprite: [8]u8 = defaults.sprite,
     tile: [4 + 8 * 4]u8 = makeTile(defaults.sprite, true),
-    dirty: bool = true,
+
+    color: ff.Color = .white,
     idle_frames: u6 = 0,
+    dirty: bool = true,
 
     fn boot(self: *App) void {
         fff = ff.loadFile("font", buf[0..]);
