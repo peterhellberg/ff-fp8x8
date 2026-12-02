@@ -44,22 +44,30 @@ pub export fn render() void {
 }
 
 const App = struct {
-    gallery: Gallery = .Nature,
-    palette: Palette = .ObraDinnIBM8503,
-    number: i32 = 16,
+    const defaults = struct {
+        const gallery: Gallery = .Nature;
+        const number: i32 = 16;
+        const palette: Palette = .ObraDinnIBM8503;
+        const sprite = Gallery.sprite(gallery, number);
+    };
+
+    gallery: Gallery = defaults.gallery,
+    palette: Palette = defaults.palette,
+    number: i32 = defaults.number,
 
     color: ff.Color = .white,
 
-    sprite: [8]u8 = @splat(0),
-    imgv2: [4 + 19200]u8 = @splat(0),
-
+    sprite: [8]u8 = defaults.sprite,
+    tile: [4 + 8 * 4]u8 = makeTile(defaults.sprite, true),
     dirty: bool = true,
+    idle_frames: u6 = 0,
 
     fn boot(self: *App) void {
         fff = ff.loadFile("font", buf[0..]);
 
         pal.set();
         self.setPalette();
+        self.clean();
     }
 
     fn update(self: *App) void {
@@ -69,14 +77,21 @@ const App = struct {
         pad = ff.readPad(me).?;
 
         if (pad.y < -50 and old.y > -50) self.prevGallery();
+
         if (pad.y > 50 and old.y < 50) self.nextGallery();
+
         if (pad.x < -50 and old.x > -50) self.prevPattern();
+
         if (pad.x > 50 and old.x < 50) self.nextPattern();
+
         if (btn.n and !pre.n) self.nextPalette();
+
         if (btn.s and !pre.s) {
             self.color = if (self.color == .white) .black else .white;
             self.dirty = true;
         }
+
+        if (btn.e != pre.e) self.dirty = true;
 
         pre = btn;
         old = pad;
@@ -86,20 +101,25 @@ const App = struct {
 
     fn clean(self: *App) void {
         self.sprite = self.gallery.sprite(self.number);
-
-        if (self.color == .white) {
-            for (self.sprite, 0..) |b, i| imgv1[6 + i] = ~b;
-        } else {
-            imgv1[6..14].* = self.sprite;
-        }
-
-        self.convert();
-        self.dirty = false;
+        self.tile = makeTile(self.sprite, self.color == .white);
     }
 
     fn render(self: *App) void {
+        if (!self.dirty) {
+            self.idle_frames +|= 1;
+
+            if (self.idle_frames < 60) return;
+        }
+
+        self.idle_frames = 0;
+        self.dirty = false;
+
         ff.clearScreen(if (self.color == .white) .black else .white);
-        ff.drawImage(&self.imgv2, .{});
+        ff.drawSubTile(.{
+            .raw = &self.tile,
+            .point = .{},
+            .size = .{ .width = 8, .height = 8 },
+        }, .{}, .{ .width = 240, .height = 160 });
 
         if (!btn.e) {
             zoom(self.gallery, self.color, self.sprite);
@@ -108,6 +128,7 @@ const App = struct {
 
     fn nextPalette(self: *App) void {
         self.palette = self.palette.next();
+
         self.setPalette();
     }
 
@@ -140,40 +161,6 @@ const App = struct {
         self.dirty = true;
     }
 
-    fn convert(self: *App) void {
-        self.imgv2[0..4].* = .{ 0x22, 240, 0, 0xFF };
-
-        const src = imgv1[6..14];
-
-        var tile: [8][4]u8 = undefined;
-
-        inline for (0..8) |row| {
-            const bits = src[row];
-
-            inline for (0..4) |i| {
-                const b0: u8 = if (((bits >> @as(u3, @intCast(7 - i * 2))) & 1) != 0) 0 else 12;
-                const b1: u8 = if (((bits >> @as(u3, @intCast(6 - i * 2))) & 1) != 0) 0 else 12;
-
-                tile[row][i] = (b0 << 4) | b1;
-            }
-        }
-
-        for (0..20) |ty| {
-            inline for (0..8) |row| {
-                const dst_row = 4 + (ty * 8 + row) * 120;
-
-                for (0..30) |tx| {
-                    const dst = dst_row + tx * 4;
-
-                    self.imgv2[dst + 0] = tile[row][0];
-                    self.imgv2[dst + 1] = tile[row][1];
-                    self.imgv2[dst + 2] = tile[row][2];
-                    self.imgv2[dst + 3] = tile[row][3];
-                }
-            }
-        }
-    }
-
     fn zoom(g: Gallery, c: ff.Color, sprite: [8]u8) void {
         const s = ff.Style{
             .fill_color = c,
@@ -185,12 +172,19 @@ const App = struct {
             const y: i32 = @intCast(r * 20);
 
             if (u & 0b00000001 != 0) ff.draw.rect(40 + 7 * 20, y, 19, 19, s);
+
             if (u & 0b00000010 != 0) ff.draw.rect(40 + 6 * 20, y, 19, 19, s);
+
             if (u & 0b00000100 != 0) ff.draw.rect(40 + 5 * 20, y, 19, 19, s);
+
             if (u & 0b00001000 != 0) ff.draw.rect(40 + 4 * 20, y, 19, 19, s);
+
             if (u & 0b00010000 != 0) ff.draw.rect(40 + 3 * 20, y, 19, 19, s);
+
             if (u & 0b00100000 != 0) ff.draw.rect(40 + 2 * 20, y, 19, 19, s);
+
             if (u & 0b01000000 != 0) ff.draw.rect(40 + 1 * 20, y, 19, 19, s);
+
             if (u & 0b10000000 != 0) ff.draw.rect(40 + 0 * 20, y, 19, 19, s);
         }
 
@@ -198,30 +192,11 @@ const App = struct {
         const pt = ff.Point.new(10, 10);
 
         ff.draw.rect(8, 3, @intCast(3 + tn.len * 6), 12, .{ .fill_color = .black });
+
         ff.draw.Text(tn, fff, pt, .white);
     }
-
-    var imgv1 = [14]u8{
-        // Heaader
-        0x21,
-        1, // BPP
-        8, 0, // stride (lower/upper)
-        0x10, // transparent
-
-        // Palette swaps
-        0b00001100,
-
-        // Raw image bytes
-        0b00000000,
-        0b00000000,
-        0b00000000,
-        0b00000000,
-        0b00000000,
-        0b00000000,
-        0b00000000,
-        0b00000000,
-    };
 };
+
 var app = App{};
 
 const Gallery = enum {
@@ -243,13 +218,14 @@ const Gallery = enum {
 
     fn wrapIndex(value: i32, count: i32) i32 {
         var r = @mod(value, count);
+
         if (r < 0) r += count;
 
         return r;
     }
 
     fn sprite(self: Gallery, number: i32) [8]u8 {
-        const idx = switch (self) {
+        const idx: u8 = @intCast(switch (self) {
             .Dither => wrapIndex(number, Dither.Count),
             .Dots => wrapIndex(number, Dots.Count),
             .Dashes => wrapIndex(number, Dashes.Count),
@@ -265,24 +241,24 @@ const Gallery = enum {
             .Nature => wrapIndex(number, Nature.Count),
             .Symbols => wrapIndex(number, Symbols.Count),
             .Other => wrapIndex(number, Other.Count),
-        };
+        });
 
         return switch (self) {
-            .Dither => Dither.sprite(@enumFromInt(idx)),
-            .Dots => Dots.sprite(@enumFromInt(idx)),
-            .Dashes => Dashes.sprite(@enumFromInt(idx)),
-            .Lines => Lines.sprite(@enumFromInt(idx)),
-            .Waves => Waves.sprite(@enumFromInt(idx)),
-            .Grid => Grid.sprite(@enumFromInt(idx)),
-            .Checked => Checked.sprite(@enumFromInt(idx)),
-            .Rectilinear => Rectilinear.sprite(@enumFromInt(idx)),
-            .Radial => Radial.sprite(@enumFromInt(idx)),
-            .Round => Round.sprite(@enumFromInt(idx)),
-            .Woven => Woven.sprite(@enumFromInt(idx)),
-            .Architecture => Architecture.sprite(@enumFromInt(idx)),
-            .Nature => Nature.sprite(@enumFromInt(idx)),
-            .Symbols => Symbols.sprite(@enumFromInt(idx)),
-            .Other => Other.sprite(@enumFromInt(idx)),
+            .Dither => Dither.sprite(@fromBackingInt(idx)),
+            .Dots => Dots.sprite(@fromBackingInt(idx)),
+            .Dashes => Dashes.sprite(@fromBackingInt(idx)),
+            .Lines => Lines.sprite(@fromBackingInt(idx)),
+            .Waves => Waves.sprite(@fromBackingInt(idx)),
+            .Grid => Grid.sprite(@fromBackingInt(idx)),
+            .Checked => Checked.sprite(@fromBackingInt(idx)),
+            .Rectilinear => Rectilinear.sprite(@fromBackingInt(idx)),
+            .Radial => Radial.sprite(@fromBackingInt(idx)),
+            .Round => Round.sprite(@fromBackingInt(idx)),
+            .Woven => Woven.sprite(@fromBackingInt(idx)),
+            .Architecture => Architecture.sprite(@fromBackingInt(idx)),
+            .Nature => Nature.sprite(@fromBackingInt(idx)),
+            .Symbols => Symbols.sprite(@fromBackingInt(idx)),
+            .Other => Other.sprite(@fromBackingInt(idx)),
         };
     }
 
@@ -354,3 +330,21 @@ const Palette = enum {
         };
     }
 };
+
+fn makeTile(sprite: [8]u8, invert: bool) [4 + 8 * 4]u8 {
+    const pairs = [4]u8{ 0xCC, 0xC0, 0x0C, 0x00 };
+
+    var tile = [4]u8{ 0x22, 8, 0, 0xFF } ++ @as([32]u8, @splat(0));
+
+    inline for (0..8) |row| {
+        const bits: u8 = if (invert) ~sprite[row] else sprite[row];
+
+        inline for (0..4) |i| {
+            const pair = (bits >> @as(u3, @intCast(6 - i * 2))) & 3;
+
+            tile[4 + row * 4 + i] = pairs[@intCast(pair)];
+        }
+    }
+
+    return tile;
+}
