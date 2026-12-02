@@ -115,11 +115,16 @@ const App = struct {
         self.dirty = false;
 
         ff.clearScreen(if (self.color == .white) .black else .white);
-        ff.drawSubTile(.{
-            .raw = &self.tile,
-            .point = .{},
-            .size = .{ .width = 8, .height = 8 },
-        }, .{}, .{ .width = 240, .height = 160 });
+
+        ff.drawSubTile(
+            .{
+                .raw = &self.tile,
+                .point = .{},
+                .size = .new(8, 8),
+            },
+            .{},
+            .new(ff.width, ff.height),
+        );
 
         if (!btn.e) {
             zoom(self.gallery, self.color, self.sprite);
