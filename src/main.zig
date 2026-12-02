@@ -314,6 +314,7 @@ const Palette = enum {
     MacPaint, // https://lospec.com/palette-list/mac-paint
     Note2C, // https://lospec.com/palette-list/note-2c
     IBM51, // https://lospec.com/palette-list/ibm-51
+    DesertSunset, // https://lospec.com/palette-list/desert-sunset
 
     fn colors(self: Palette) [2]u32 {
         return switch (self) {
@@ -322,6 +323,7 @@ const Palette = enum {
             .MacPaint => .{ 0x8bc8fe, 0x051b2c },
             .Note2C => .{ 0xedf2e2, 0x222a3d },
             .IBM51 => .{ 0xd3c9a1, 0x323c39 },
+            .DesertSunset => .{ 0xffc787, 0x0b0012 },
         };
     }
 
@@ -331,7 +333,8 @@ const Palette = enum {
             .ObraDinnIBM8503 => .MacPaint,
             .MacPaint => .Note2C,
             .Note2C => .IBM51,
-            .IBM51 => .OneBitMonitorGlow,
+            .IBM51 => .DesertSunset,
+            .DesertSunset => .OneBitMonitorGlow,
         };
     }
 };
